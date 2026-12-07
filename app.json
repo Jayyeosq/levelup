@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.levelupplus.app",
+      "googleServicesFile": "./google-services.json",
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyCWDnagZyZ8OfVnHuoQGSV_4NG7DlSs7ao"
