@@ -86,7 +86,7 @@ export async function refresh(uid: string): Promise<void> {
 }
 
 /** Shows alerts while the app is open, and calls `onOpen` when one is tapped. */
-export function init(onOpen: (screen: 'territory' | 'run') => void): () => void {
+export function init(onOpen: (screen: 'territory' | 'run' | 'community') => void): () => void {
   const n = lib();
   if (!n) return () => {};
   try {
@@ -96,7 +96,7 @@ export function init(onOpen: (screen: 'territory' | 'run') => void): () => void 
     // Tile alerts open the Battle map; nudges and the per-km cue open the Run tab.
     const go = (r: any) => {
       const screen = r?.notification?.request?.content?.data?.screen;
-      if (screen === 'territory' || screen === 'run') onOpen(screen);
+      if (screen === 'territory' || screen === 'run' || screen === 'community') onOpen(screen);
     };
     const sub = n.addNotificationResponseReceivedListener(go);
     // Opened from a notification while the app was closed

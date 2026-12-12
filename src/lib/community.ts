@@ -133,6 +133,7 @@ export type RunnerCardData = {
   username: string; avatar: string; home_town: string | null; level: number;
   tiles_held: number; king_of: string[]; week_xp: number;
   friendship: 'self' | 'friends' | 'sent' | 'incoming' | 'none';
+  is_bot: boolean;
 };
 
 export async function fetchRunnerCard(userId: string): Promise<RunnerCardData | null> {

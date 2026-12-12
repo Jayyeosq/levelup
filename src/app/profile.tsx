@@ -288,7 +288,7 @@ export default function ProfileScreen() {
         <SectionLabel>Alerts and connections</SectionLabel>
         <Group>
           <Row icon={pushState === 'on' ? 'bell' : 'bell-off'} iconColor={pushState === 'on' ? C.acc : C.sec} title="Tile alerts"
-            sub={pushState === 'unsupported' ? 'Needs the newest LevelUp+ app build'
+            sub={pushState === 'unsupported' ? (Platform.OS !== 'ios' ? 'Coming soon on Android' : 'Needs the newest LevelUp+ app build')
               : pushState === 'blocked' ? 'Turned off for LevelUp+ in iPhone Settings'
               : 'When a rival is close to taking your tiles, or takes them'}
             onPress={pushState === 'blocked' ? () => Linking.openSettings() : undefined}

@@ -7,7 +7,7 @@ import * as push from '../lib/push';
 
 export default function PushSync() {
   const { userId } = useAuth();
-  useEffect(() => push.init((screen) => { setTimeout(() => router.navigate(screen === 'run' ? '/' : '/territory'), 300); }), []);
+  useEffect(() => push.init((screen) => { setTimeout(() => router.navigate(screen === 'run' ? '/' : screen === 'community' ? '/community' : '/territory'), 300); }), []);
   useEffect(() => { if (userId) push.refresh(userId); }, [userId]);
   return null;
 }

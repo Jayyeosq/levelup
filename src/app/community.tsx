@@ -7,11 +7,12 @@ import RunnerCard, { RunnerRef } from '../components/RunnerCard';
 import { Avatar, Btn, C, Card, Icon, IconName, num, s, SectionLabel } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import * as cm from '../lib/community';
+import * as ch from '../lib/challenges';
 import { useStore } from '../lib/store';
 import { accentRgba } from '../lib/theme';
 
-type Seg = 'feed' | 'board' | 'friends';
-const SEGS: [Seg, string, IconName][] = [['feed', 'Feed', 'activity'], ['board', 'This week', 'bar-chart-2'], ['friends', 'Friends', 'users']];
+type Seg = 'feed' | 'board' | 'friends' | 'challenges';
+const SEGS: [Seg, string, IconName][] = [['feed', 'Feed', 'activity'], ['board', 'Week', 'bar-chart-2'], ['friends', 'Friends', 'users'], ['challenges', 'Battles', 'zap']];
 
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -42,13 +43,15 @@ export default function Community() {
           {SEGS.map(([k, label, icon]) => (
             <Pressable key={k} onPress={() => setSeg(k)} style={{ flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: 9, backgroundColor: seg === k ? C.acc : 'transparent' }}>
               <Icon name={icon} size={15} color={seg === k ? C.onAcc : C.sec} />
-              <Text style={{ color: seg === k ? C.onAcc : C.sec, fontWeight: '600', fontSize: 13 }}>{label}{k === 'friends' && requests > 0 ? ` · ${requests}` : ''}</Text>
+              <Text numberOfLines={1} style={{ color: seg === k ? C.onAcc : C.sec, fontWeight: '600', fontSize: 12 }}>{label}{k === 'friends' && requests > 0 ? ` · ${requests}` : ''}</Text>
             </Pressable>
           ))}
         </View>
       </View>
       {seg === 'feed' ? <Feed key={reload} goFriends={() => setSeg('friends')} goBoard={() => setSeg('board')} open={open} />
-        : seg === 'board' ? <Board key={reload} open={open} /> : <Friends key={reload} open={open} />}
+        : seg === 'board' ? <Board key={reload} open={open} />
+        : seg === 'friends' ? <Friends key={reload} open={open} />
+        : <Challenges key={reload} open={open} />}
       <RunnerCard runner={runner} onClose={() => { setRunner(null); setReload((n) => n + 1); }} />
     </SafeAreaView>
   );
@@ -338,6 +341,85 @@ function Friends({ open }: { open: OpenRunner }) {
           </>)}
         </>
       }
+    />
+  );
+}
+
+// ---------- Challenges ----------
+function timeLeft(ends: string | null): string {
+  if (!ends) return '';
+  const ms = new Date(ends).getTime() - Date.now();
+  if (ms <= 0) return 'ended';
+  const h = ms / 3600000;
+  if (h < 24) return h <= 1 ? 'ends within the hour' : `ends in ${Math.round(h)}h`;
+  const d = Math.round(h / 24);
+  return `${d} day${d === 1 ? '' : 's'} left`;
+}
+
+function ChallengeRow({ c, me, reload, open }: { c: ch.Challenge; me: string | null; reload: () => void; open: OpenRunner }) {
+  const [busy, setBusy] = useState(false);
+  const act = (fn: () => Promise<unknown>) => async () => { setBusy(true); try { await fn(); reload(); } catch { /* keep the row */ } finally { setBusy(false); } };
+  const max = Math.max(c.my_km, c.their_km, 0.001);
+  const won = c.status === 'done' && !!c.winner && c.winner === me;
+  const lost = c.status === 'done' && !!c.winner && c.winner !== me;
+  const tied = c.status === 'done' && !c.winner;
+  const bar = (km: number, mine: boolean) => (
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={[s.sub, mine && { color: C.txt }]}>{mine ? 'You' : `@${c.other_username}`}</Text>
+        <Text style={[s.sub, num, mine && { color: C.txt }]}>{km.toFixed(2)} km</Text>
+      </View>
+      <View style={s.bar}><View style={[s.barFill, { width: `${Math.max(3, (km / max) * 100)}%` }, !mine && { backgroundColor: C.mut }]} /></View>
+    </View>
+  );
+  return (
+    <View style={[s.card, { gap: 12 }]}>
+      <Pressable onPress={() => open({ id: c.other_id, username: c.other_username, avatar: c.other_avatar })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Avatar a={c.other_avatar} size={40} ring={won ? C.good : C.line2} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.txt, fontWeight: '600', fontSize: 15 }}>vs @{c.other_username}{c.other_is_bot ? ' 🤖' : ''}</Text>
+          <Text style={s.sub}>
+            {c.status === 'pending' ? (c.role === 'opponent' ? 'Wants to race you' : 'Waiting for them to accept')
+              : c.status === 'active' ? `Most distance · ${timeLeft(c.ends_at)}`
+              : won ? 'You won 🏆' : lost ? 'You lost' : tied ? 'Tied' : ''}
+          </Text>
+        </View>
+      </Pressable>
+
+      {c.status !== 'pending' && <View style={{ gap: 8 }}>{bar(c.my_km, true)}{bar(c.their_km, false)}</View>}
+
+      {busy ? <ActivityIndicator color={C.acc} /> : c.status === 'pending' && c.role === 'opponent' ? (
+        <View style={s.row}>
+          <Btn title="Accept" icon="check" onPress={act(() => ch.respondChallenge(c.id, true))} style={{ flex: 1, paddingVertical: 12 }} />
+          <Btn title="Decline" kind="ghost" onPress={act(() => ch.respondChallenge(c.id, false))} style={{ flex: 1, paddingVertical: 12 }} />
+        </View>
+      ) : c.status === 'pending' && c.role === 'challenger' ? (
+        <Btn title="Cancel" kind="ghost" onPress={act(() => ch.cancelChallenge(c.id))} style={{ paddingVertical: 12 }} />
+      ) : null}
+    </View>
+  );
+}
+
+function Challenges({ open }: { open: OpenRunner }) {
+  const { userId } = useAuth();
+  const [items, setItems] = useState<ch.Challenge[] | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const load = useCallback(async () => { try { setItems(await ch.fetchChallenges()); } catch { setItems([]); } }, []);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  if (!items) return <ActivityIndicator color={C.acc} style={{ marginTop: 40 }} />;
+  return (
+    <FlatList
+      data={items}
+      keyExtractor={(c) => c.id}
+      contentContainerStyle={s.pad}
+      refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.acc} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
+      ListEmptyComponent={
+        <View style={{ marginTop: 32, alignItems: 'center', gap: 10, paddingHorizontal: 28 }}>
+          <Icon name="zap" size={28} color={C.mut} />
+          <Text style={[s.sub, { textAlign: 'center' }]}>No challenges yet. Tap a runner — or one of the 🤖 bots — and challenge them to the most distance over a few days.</Text>
+        </View>
+      }
+      renderItem={({ item }) => <ChallengeRow c={item} me={userId} reload={load} open={open} />}
     />
   );
 }
